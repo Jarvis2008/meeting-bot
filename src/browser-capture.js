@@ -6,7 +6,9 @@
   const audioChunkMs = Math.max(250, Number(window.__MEETING_BOT_AUDIO_CHUNK_MS || 10000));
   const targetChunkSamples = Math.max(1, Math.round((targetSampleRate * audioChunkMs) / 1000));
   const selfName = cleanText(window.__MEETING_BOT_SELF_NAME || "");
-  const mixedStreamId = "mixed";
+  const platform = window.__MEETING_BOT_PLATFORM || "google_meet";
+  const streamPrefix = window.__MEETING_BOT_STREAM_PREFIX || "";
+  const mixedStreamId = streamPrefix ? `${streamPrefix}_mixed` : "mixed";
   const activeRmsThreshold = 0.006;
   const fallbackSilenceMs = 1200;
 
@@ -18,65 +20,106 @@
     }
   }
 
-  if (!allowNonMeetPages && (!isTopLevelWindow() || location.hostname !== "meet.google.com")) return;
+  if (!allowNonMeetPages && !isTopLevelWindow()) return;
 
-  const selectors = {
-    participantSelectors: [
-      "div[data-participant-id]",
-      "[data-participant-id]",
-      "[aria-label*='participant']",
-      "[data-self-name]",
-      ".participant-tile",
-      ".video-tile"
-    ],
-    speakingClasses: [
-      "Oaajhc",
-      "HX2H7",
-      "wEsLMd",
-      "OgVli",
-      "speaking",
-      "active-speaker",
-      "speaker-active",
-      "speaking-indicator",
-      "audio-active",
-      "mic-active",
-      "microphone-active",
-      "voice-active",
-      "speaking-border",
-      "speaking-glow",
-      "speaking-highlight"
-    ],
-    silenceClasses: [
-      "gjg47c",
-      "silent",
-      "muted",
-      "mic-off",
-      "microphone-off",
-      "audio-inactive",
-      "participant-silent",
-      "user-silent",
-      "no-audio"
-    ],
-    nameSelectors: [
-      "span.notranslate",
-      "[data-self-name]",
-      ".zWGUib",
-      ".cS7aqe.N2K3jd",
-      ".XWGOtd",
-      "[data-tooltip*='name']",
-      "[aria-label*='name']",
-      ".participant-name",
-      ".display-name",
-      ".user-name"
-    ],
-    speakingIndicators: [
-      "[data-audio-level]:not([data-audio-level='0'])",
-      ".Oaajhc",
-      ".HX2H7",
-      ".wEsLMd",
-      ".OgVli"
-    ]
+  // Platform-specific DOM selectors for speaker detection
+  const platformSelectors = {
+    google_meet: {
+      participantSelectors: [
+        "div[data-participant-id]",
+        "[data-participant-id]",
+        "[aria-label*='participant']",
+        "[data-self-name]",
+        ".participant-tile",
+        ".video-tile"
+      ],
+      speakingClasses: [
+        "Oaajhc", "HX2H7", "wEsLMd", "OgVli",
+        "speaking", "active-speaker", "speaker-active",
+        "speaking-indicator", "audio-active", "mic-active",
+        "microphone-active", "voice-active", "speaking-border",
+        "speaking-glow", "speaking-highlight"
+      ],
+      silenceClasses: [
+        "gjg47c", "silent", "muted", "mic-off",
+        "microphone-off", "audio-inactive", "participant-silent",
+        "user-silent", "no-audio"
+      ],
+      nameSelectors: [
+        "span.notranslate", "[data-self-name]", ".zWGUib",
+        ".cS7aqe.N2K3jd", ".XWGOtd", "[data-tooltip*='name']",
+        "[aria-label*='name']", ".participant-name", ".display-name", ".user-name"
+      ],
+      speakingIndicators: [
+        "[data-audio-level]:not([data-audio-level='0'])",
+        ".Oaajhc", ".HX2H7", ".wEsLMd", ".OgVli"
+      ]
+    },
+    teams: {
+      participantSelectors: [
+        "[data-tid*='participant']",
+        "[data-cid='calling-participant-stream']",
+        "[class*='participantItem']",
+        "[class*='participant-item']",
+        "[class*='roster-list-item']",
+        ".participant-list-item"
+      ],
+      speakingClasses: [
+        "activeSpeaker", "active-speaker", "speaking",
+        "isSpeaking", "audioActive", "is-speaking",
+        "participant-speaking"
+      ],
+      silenceClasses: [
+        "muted", "audioMuted", "is-muted", "participant-muted"
+      ],
+      nameSelectors: [
+        "[data-tid='participant-display-name']",
+        "[class*='displayName']",
+        "[class*='participantName']",
+        "[class*='roster-participant-name']",
+        ".participant-name",
+        ".display-name"
+      ],
+      speakingIndicators: [
+        "[data-tid*='speaking']",
+        "[class*='activeSpeaker']",
+        "[class*='isSpeaking']",
+        "[class*='speaking']"
+      ]
+    },
+    zoom: {
+      participantSelectors: [
+        "[class*='participant-item']",
+        ".participant-list__item",
+        "[class*='video-avatar']",
+        "[class*='speaker-active-container']",
+        "[class*='video-box']",
+        ".video-avatar__avatar"
+      ],
+      speakingClasses: [
+        "speaker-active", "active-speaker", "speaking",
+        "video-avatar--speaking", "is-speaking",
+        "active-video", "speaking-border"
+      ],
+      silenceClasses: [
+        "muted", "silent", "audio-muted"
+      ],
+      nameSelectors: [
+        "[class*='displayName']",
+        "[class*='participant-name']",
+        ".video-avatar__avatar-title",
+        "[class*='participantName']",
+        ".participant-item__display-name"
+      ],
+      speakingIndicators: [
+        "[class*='speaking']",
+        "[class*='active-speaker']",
+        "[class*='speaker-active']"
+      ]
+    }
   };
+
+  const selectors = platformSelectors[platform] || platformSelectors.google_meet;
 
   const ignoredNames = new Set([
     "microphone",
@@ -138,7 +181,7 @@
 
   function emit(payload) {
     const message = {
-      platform: "google_meet",
+      platform,
       pageUrl: location.href,
       emittedAt: new Date().toISOString(),
       ...payload
@@ -548,9 +591,15 @@
     const controls = [...document.querySelectorAll("button,[role='button']")].map((node) =>
       node.getAttribute("aria-label") || node.textContent || ""
     );
+    const inCallPatterns = /leave call|call_end|leave meeting|end call|hang.?up/i;
+    const lobbyPatterns = {
+      google_meet: /please wait until a host brings you into the call|someone in the call will let you in|waiting to be let in/i,
+      teams: /waiting in the lobby|someone will let you in|waiting to join/i,
+      zoom: /waiting for the host|please wait|the host will let you in/i
+    };
     return {
-      inLobby: /please wait until a host brings you into the call|someone in the call will let you in|waiting to be let in/i.test(text),
-      inCall: controls.some((label) => /leave call|call_end/i.test(label)) || connectedStreams.size > 0,
+      inLobby: (lobbyPatterns[platform] || lobbyPatterns.google_meet).test(text),
+      inCall: controls.some((label) => inCallPatterns.test(label)) || connectedStreams.size > 0,
       mediaCount: connectedStreams.size,
       hasPeoplePanel: /in this meeting|people in this call|contributors|add others|search for people/i.test(text),
       pageUrl: location.href

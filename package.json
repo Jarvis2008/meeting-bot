@@ -1,16 +1,17 @@
 {
-  "name": "google-meet-audio-bot",
-  "version": "0.1.0",
+  "name": "meeting-bot",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Minimal Google Meet bot that joins a meeting and streams per-media-element PCM audio.",
+  "description": "Multi-platform meeting bot (Google Meet, Teams, Zoom) with audio capture and REST orchestration API.",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "receiver": "node --env-file-if-exists=.env src/receiver.js",
+    "orchestrator": "node --env-file-if-exists=.env src/orchestrator.js",
     "login": "node --env-file-if-exists=.env src/login.js",
     "calendar:auth": "node --env-file-if-exists=.env src/calendar-auth.js",
     "calendar:watch": "node --env-file-if-exists=.env src/calendar-runner.js",
-    "check": "node --check src/index.js && node --check src/receiver.js && node --check src/login.js && node --check src/chrome.js && node --check src/calendar.js && node --check src/calendar-auth.js && node --check src/calendar-runner.js && node --check src/browser-capture.js && node --check scripts/smoke-capture.js",
+    "check": "node --check src/index.js && node --check src/receiver.js && node --check src/orchestrator.js && node --check src/login.js && node --check src/chrome.js && node --check src/calendar.js && node --check src/calendar-auth.js && node --check src/calendar-runner.js && node --check src/browser-capture.js && node --check src/platforms/google-meet.js && node --check src/platforms/teams.js && node --check src/platforms/zoom.js && node --check scripts/smoke-capture.js",
     "smoke:capture": "node scripts/smoke-capture.js"
   },
   "dependencies": {

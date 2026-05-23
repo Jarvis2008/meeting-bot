@@ -1,0 +1,54 @@
+version: "3.9"
+
+# Meeting bot stack — receiver + orchestrator
+# Start with: docker compose up -d
+# Launch a bot: curl -X POST http://localhost:3000/bots -H "Content-Type: application/json" \
+#               -d '{"meetingUrl":"https://meet.google.com/xxx-yyyy-zzz"}'
+
+services:
+
+  # Receives audio streams from all bots, writes WAV + JSONL to ./captures/
+  receiver:
+    build: .
+    command: node src/receiver.js
+    environment:
+      CAPTURE_HOST: "0.0.0.0"
+      CAPTURE_PORT: "7071"
+    ports:
+      - "7071:7071"
+    volumes:
+      - ./captures:/app/captures
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('net').createConnection(7071,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # HTTP API that spawns/manages up to MAX_BOTS bots as child processes
+  orchestrator:
+    build: .
+    command: node src/orchestrator.js
+    environment:
+      ORCHESTRATOR_PORT: "3000"
+      MAX_BOTS: "5"
+      CAPTURE_WS_URL: "ws://receiver:7071"
+      HEADLESS: "true"
+      BROWSER_MODE: "playwright"
+      CHROME_EXECUTABLE_PATH: "/usr/bin/chromium"
+      # Pass your bot name
+      BOT_NAME: "${BOT_NAME:-Meeting Capture Bot}"
+    ports:
+      - "3000:3000"
+    volumes:
+      # Bot child processes write Chrome profiles here
+      - ./bot-profiles:/app/bot-profiles
+      - ./captures:/app/captures
+    depends_on:
+      receiver:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  captures:
+  bot-profiles:
